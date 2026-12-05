@@ -28,12 +28,21 @@ curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8765/   # 404 = está 
 
 O serviço fica só em `127.0.0.1:8765`. Para o Claude lhe chegar é preciso HTTPS num (sub)domínio, através do reverse proxy que já serve os outros sites.
 
-**Caddy:**
+**Caddy instalado no anfitrião** (acrescentar ao `Caddyfile` e `sudo systemctl reload caddy`):
 ```
 monitor.exemplo.pt {
     reverse_proxy 127.0.0.1:8765
 }
 ```
+
+**Caddy a correr em Docker:** aí `127.0.0.1` é o próprio contentor do Caddy, não o servidor. Liga o serviço `monitor` à rede do Caddy (em `docker-compose.yml`, em `networks` acrescenta a rede do Caddy como `external: true`), tira a secção `ports` e usa:
+```
+monitor.exemplo.pt {
+    reverse_proxy monitor:8765
+}
+```
+
+O Caddy trata do certificado HTTPS sozinho; basta o registo DNS de `monitor.exemplo.pt` apontar para o servidor.
 
 **nginx** (com certificado do certbot):
 ```nginx
