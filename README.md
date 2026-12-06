@@ -26,38 +26,38 @@ docker compose up -d --build
 curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8765/   # 404 = está a correr
 ```
 
-O serviço fica só em `127.0.0.1:8765`. Para o Claude lhe chegar é preciso HTTPS num (sub)domínio, através do reverse proxy que já serve os outros sites.
+O serviço fica só em `127.0.0.1:8765`. Para o Claude lhe chegar é preciso HTTPS num subdomínio, através do reverse proxy que já serve os outros sites.
 
-**Caddy instalado no anfitrião** (acrescentar ao `Caddyfile` e `sudo systemctl reload caddy`):
+### Nginx Proxy Manager (o que corre no lab-nbg1, contentor `npm`)
+
+O NPM corre em Docker, por isso chega ao monitor pela rede Docker e não por `127.0.0.1`.
+
+1. Ver o nome da rede do NPM: `docker inspect npm --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}'`
+2. Em `docker-compose.yml`, no serviço `monitor`, acrescentar essa rede e declará-la como externa (troca `NOME_DA_REDE`):
+   ```yaml
+   services:
+     monitor:
+       networks: [interno, proxy]
+   networks:
+     interno:
+     proxy:
+       external: true
+       name: NOME_DA_REDE
+   ```
+   A secção `ports` do `monitor` pode sair.
+3. `docker compose up -d`
+4. No NPM: *Hosts → Proxy Hosts → Add Proxy Host*
+   - Domain: `monitor.exemplo.pt` (registo DNS `A` a apontar para o servidor)
+   - Scheme `http`, Forward Hostname `monitor`, Port `8765`
+   - Separador *SSL*: pedir certificado Let's Encrypt, ativar *Force SSL*
+
+### Caddy (alternativa)
 ```
 monitor.exemplo.pt {
     reverse_proxy 127.0.0.1:8765
 }
 ```
-
-**Caddy a correr em Docker:** aí `127.0.0.1` é o próprio contentor do Caddy, não o servidor. Liga o serviço `monitor` à rede do Caddy (em `docker-compose.yml`, em `networks` acrescenta a rede do Caddy como `external: true`), tira a secção `ports` e usa:
-```
-monitor.exemplo.pt {
-    reverse_proxy monitor:8765
-}
-```
-
-O Caddy trata do certificado HTTPS sozinho; basta o registo DNS de `monitor.exemplo.pt` apontar para o servidor.
-
-**nginx** (com certificado do certbot):
-```nginx
-server {
-    server_name monitor.exemplo.pt;
-    location / {
-        proxy_pass http://127.0.0.1:8765;
-        proxy_set_header Host $host;
-        proxy_buffering off;
-    }
-    listen 443 ssl;  # certbot preenche o resto
-}
-```
-
-Se o reverse proxy também corre em Docker (Traefik, nginx-proxy…), em vez de `ports` liga o serviço `monitor` à rede desse proxy.
+Se o Caddy correr em Docker, usar `reverse_proxy monitor:8765` e ligar o monitor à rede do Caddy como acima.
 
 ## Ligar ao Claude
 
