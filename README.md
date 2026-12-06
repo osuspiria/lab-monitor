@@ -13,6 +13,7 @@ Servidor MCP para perguntar ao Claude, por voz ou texto, como está o **servidor
 | `recursos_sistema` | "quanto espaço livre?" — núcleos, carga, memória, swap, disco, uptime |
 | `lixo_docker` | "há lixo?" — imagens sem uso, contentores parados, volumes órfãos, cache de build |
 | `logs_contentor` | "o que diz o log do X?" — últimas linhas (máx. 200) |
+| `resumo_diario` | "como vai ser o resumo de hoje?" — o texto anónimo que vai para o ntfy (só mostra, não envia) |
 
 ## Instalar no servidor antigo
 
@@ -84,3 +85,28 @@ Depois, por voz: *"os sites estão todos vivos?"*, *"quanto espaço livre tem o 
 pip install -r requirements.txt pytest
 pytest -q
 ```
+
+
+## Resumo diário no ntfy (opcional)
+
+Todos os dias à hora `RESUMO_HORA` (por omissão 10:00, fuso `Europe/Lisbon`) o monitor envia para o ntfy um resumo **anónimo**: só contagens e percentagens, sem nomes de contentores, domínios, IPs nem caminhos. Exemplo:
+
+```
+servidor: tudo ok
+contentores: 11/11 ok
+sites: 3/3 ok
+disco: 66%
+memória: 59%
+ligado há 476 dias
+```
+
+Se algo falha, o título passa a "servidor: atenção" com prioridade alta, e o resumo diz só *quantos* (ex.: `contentores: 10/11 ok`). Os pormenores vêm depois pelo Claude (conector Lab).
+
+No ntfy.sh público qualquer pessoa que saiba o nome do tópico o pode ler, por isso: tópico longo e aleatório, e nada de identificável no texto.
+
+1. Gerar o tópico: `echo "https://ntfy.sh/lab-$(openssl rand -hex 12)"`
+2. No `.env`: `NTFY_URL=<esse URL>` (e, se quiseres, `RESUMO_HORA` / `RESUMO_TZ`)
+3. `docker compose up -d --build` — no log aparece `resumo diário ativo: 10:00 (Europe/Lisbon)`
+4. Na app ntfy do telemóvel: *Subscribe to topic* → o mesmo nome do tópico.
+
+Se o resumo **não chegar** a uma manhã, isso já é um sinal: o servidor (ou o monitor) está em baixo.

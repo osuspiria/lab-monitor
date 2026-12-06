@@ -42,3 +42,32 @@ def test_sites_without_config():
 def test_logs_lines_are_capped():
     server.DOCKER_HOST = "tcp://127.0.0.1:1"
     assert "erro" in server.logs_contentor("x", linhas=10_000)
+
+
+def test_resumo_anonimo_sem_nomes():
+    cont = {"total": 11, "a_correr": 10, "com_problemas": ["incalma-db"], "contentores": []}
+    sites = {"sites": [{"url": "https://muro265.pt", "ok": True}, {"url": "https://x.com", "ok": False}],
+             "certificados_a_expirar_14_dias": []}
+    rec = {"disco": {"usado_pct": 66.4}, "memoria": {"usada_pct": 59.0}, "uptime": "476 dias, 3 h"}
+    texto, problema = server.formatar_resumo(cont, sites, rec)
+    assert problema
+    assert "10/11" in texto and "1/2" in texto and "66%" in texto and "476 dias" in texto
+    for segredo in ("incalma", "muro265", "x.com", "https"):
+        assert segredo not in texto
+
+
+def test_resumo_tudo_ok():
+    cont = {"total": 3, "com_problemas": []}
+    sites = {"sites": [{"ok": True}], "certificados_a_expirar_14_dias": []}
+    texto, problema = server.formatar_resumo(cont, sites, {"disco": {"usado_pct": 40}})
+    assert not problema and "3/3" in texto
+
+
+def test_proxima_execucao():
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    tz = ZoneInfo("Europe/Lisbon")
+    antes = datetime(2026, 12, 6, 9, 30, tzinfo=tz)
+    depois = datetime(2026, 12, 6, 10, 0, 1, tzinfo=tz)
+    assert server.proxima_execucao(antes, "10:00") == datetime(2026, 12, 6, 10, 0, tzinfo=tz)
+    assert server.proxima_execucao(depois, "10:00") == datetime(2026, 12, 7, 10, 0, tzinfo=tz)
