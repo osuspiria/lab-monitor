@@ -6,6 +6,11 @@ Ferramentas:
   recursos_sistema    - CPU, carga, memória, disco, uptime do anfitrião
   lixo_docker         - quanto espaço ocupam imagens, contentores, volumes e cache de build não usados
   logs_contentor      - últimas linhas do log de um contentor
+  resumo_diario       - o texto do resumo diário anónimo (o mesmo que vai para o ntfy)
+
+Resumo diário (opcional): se NTFY_URL estiver definido, todos os dias à hora RESUMO_HORA
+(fuso RESUMO_TZ) é enviado para o ntfy um resumo ANÓNIMO: só contagens, sem nomes de
+contentores, domínios, IPs nem caminhos. Enviar uma notificação não altera o servidor.
 
 Nada aqui altera o servidor. O acesso ao Docker passa por um docker-socket-proxy
 que só deixa passar pedidos GET.
@@ -18,9 +23,11 @@ import os
 import shutil
 import socket
 import ssl
+import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from urllib.parse import urlparse
+from zoneinfo import ZoneInfo
 
 import docker
 import httpx
@@ -34,6 +41,9 @@ SITES = [s.strip() for s in os.environ.get("SITES", "").split(",") if s.strip()]
 SECRET = os.environ.get("MCP_SECRET", "")
 ALLOWED_HOSTS = [h.strip() for h in os.environ.get("ALLOWED_HOSTS", "").split(",") if h.strip()]
 MAX_LOG_LINES = 200
+NTFY_URL = os.environ.get("NTFY_URL", "").strip()                   # ex.: https://ntfy.sh/<tópico-aleatório>
+RESUMO_HORA = os.environ.get("RESUMO_HORA", "10:00").strip()
+RESUMO_TZ = os.environ.get("RESUMO_TZ", "Europe/Lisbon").strip()
 
 
 def _security() -> TransportSecuritySettings:
@@ -253,7 +263,83 @@ def logs_contentor(nome: str, linhas: int = 50) -> dict:
         return {"erro": f"não consegui ler os logs: {e}"}
 
 
+# ---------- resumo diário anónimo ----------
+
+def formatar_resumo(cont: dict, sites: dict, rec: dict) -> tuple[str, bool]:
+    """Texto curto e anónimo (só contagens e percentagens) + se há problemas.
+    Nunca inclui nomes de contentores, domínios, IPs ou caminhos."""
+    linhas, problema = [], False
+    if "erro" in cont:
+        linhas.append("contentores: sem leitura"); problema = True
+    else:
+        maus = len(cont.get("com_problemas", []))
+        linhas.append(f"contentores: {cont['total'] - maus}/{cont['total']} ok")
+        problema |= maus > 0
+    if "erro" in sites:
+        linhas.append("sites: sem leitura")
+    else:
+        lst = sites.get("sites", [])
+        ok = sum(1 for r in lst if r.get("ok"))
+        linhas.append(f"sites: {ok}/{len(lst)} ok")
+        problema |= ok < len(lst)
+        cert = len(sites.get("certificados_a_expirar_14_dias", []))
+        if cert:
+            linhas.append(f"certificados a expirar (<14 dias): {cert}"); problema = True
+    disco = (rec.get("disco") or {}).get("usado_pct")
+    mem = (rec.get("memoria") or {}).get("usada_pct")
+    if disco is not None:
+        linhas.append(f"disco: {disco:.0f}%"); problema |= disco >= 85
+    if mem is not None:
+        linhas.append(f"memória: {mem:.0f}%")
+    if rec.get("uptime"):
+        linhas.append(f"ligado há {rec['uptime'].split(',')[0]}")
+    return "\n".join(linhas), problema
+
+
+def _recolher_resumo() -> tuple[str, bool]:
+    sites = asyncio.run(verificar_sites()) if SITES else {"erro": "sem sites"}
+    return formatar_resumo(estado_contentores(), sites, recursos_sistema())
+
+
+@mcp.tool()
+def resumo_diario() -> dict:
+    """Mostra o resumo diário anónimo (o mesmo texto que é enviado para o ntfy), sem o enviar."""
+    texto, problema = _recolher_resumo()
+    return {"texto": texto, "tudo_ok": not problema, "envio_ativo": bool(NTFY_URL), "hora": RESUMO_HORA, "fuso": RESUMO_TZ}
+
+
+def proxima_execucao(agora: datetime, hora: str) -> datetime:
+    """Próximo instante hh:mm (no fuso de `agora`) estritamente depois de `agora`."""
+    h, m = (int(x) for x in hora.split(":"))
+    alvo = agora.replace(hour=h, minute=m, second=0, microsecond=0)
+    return alvo if alvo > agora else alvo + timedelta(days=1)
+
+
+def enviar_resumo() -> None:
+    texto, problema = _recolher_resumo()
+    httpx.post(NTFY_URL, content=texto.encode("utf-8"), timeout=15, headers={
+        "Title": "servidor: atenção" if problema else "servidor: tudo ok",
+        "Priority": "high" if problema else "low",
+        "Tags": "warning" if problema else "white_check_mark",
+    }).raise_for_status()
+
+
+def _ciclo_resumo() -> None:
+    tz = ZoneInfo(RESUMO_TZ)
+    while True:
+        agora = datetime.now(tz)
+        time.sleep(max(1.0, (proxima_execucao(agora, RESUMO_HORA) - agora).total_seconds()))
+        try:
+            enviar_resumo()
+            print("resumo diário enviado", flush=True)
+        except Exception as e:  # noqa: BLE001
+            print(f"resumo diário falhou: {type(e).__name__}", flush=True)
+
+
 if __name__ == "__main__":
+    if NTFY_URL:
+        threading.Thread(target=_ciclo_resumo, daemon=True).start()
+        print(f"resumo diário ativo: {RESUMO_HORA} ({RESUMO_TZ})", flush=True)
     if not SECRET:
         print("AVISO: MCP_SECRET vazio, o endpoint fica em /mcp sem proteção.", flush=True)
     mcp.run(transport="streamable-http")
