@@ -42,6 +42,8 @@ SECRET = os.environ.get("MCP_SECRET", "")
 ALLOWED_HOSTS = [h.strip() for h in os.environ.get("ALLOWED_HOSTS", "").split(",") if h.strip()]
 MAX_LOG_LINES = 200
 NTFY_URL = os.environ.get("NTFY_URL", "").strip()                   # ex.: https://ntfy.sh/<tópico-aleatório>
+if NTFY_URL and "://" not in NTFY_URL:                                # aceita também "ntfy.sh/<tópico>"
+    NTFY_URL = "https://" + NTFY_URL
 RESUMO_HORA = os.environ.get("RESUMO_HORA", "10:00").strip()
 RESUMO_TZ = os.environ.get("RESUMO_TZ", "Europe/Lisbon").strip()
 
