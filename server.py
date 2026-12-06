@@ -47,7 +47,7 @@ def _security() -> TransportSecuritySettings:
 
 
 mcp = FastMCP(
-    "monitor-servidor-antigo",
+    "lab-monitor",
     instructions=(
         "Monitorização só de leitura do servidor antigo do Oleg (sites em Docker). "
         "Usa estas ferramentas para responder a perguntas sobre o estado dos contentores, "
@@ -156,7 +156,7 @@ async def verificar_sites(urls: list[str] | None = None) -> dict:
     if not targets:
         return {"erro": "nenhum site configurado (variável SITES)"}
     async with httpx.AsyncClient(timeout=10, follow_redirects=True,
-                                 headers={"User-Agent": "monitor-servidor-antigo"}) as client:
+                                 headers={"User-Agent": "lab-monitor"}) as client:
         results = await asyncio.gather(*(_check_site(client, u) for u in targets))
     em_baixo = [r["url"] for r in results if not r.get("ok")]
     cert_a_expirar = [r["url"] for r in results

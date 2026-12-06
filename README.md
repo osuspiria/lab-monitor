@@ -1,4 +1,4 @@
-# server-monitor-mcp
+# lab-monitor
 
 Servidor MCP para perguntar ao Claude, por voz ou texto, como está o **servidor antigo**: contentores, sites, espaço, memória e lixo do Docker.
 
@@ -17,8 +17,8 @@ Servidor MCP para perguntar ao Claude, por voz ou texto, como está o **servidor
 ## Instalar no servidor antigo
 
 ```bash
-git clone https://github.com/osuspiria/server-monitor-mcp.git
-cd server-monitor-mcp
+git clone https://github.com/osuspiria/lab-monitor.git
+cd lab-monitor
 cp .env.example .env
 openssl rand -hex 24          # cola o resultado em MCP_SECRET no .env
 nano .env                     # ALLOWED_HOSTS e SITES

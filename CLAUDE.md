@@ -1,4 +1,4 @@
-# server-monitor-mcp — instruções para o Claude Code
+# lab-monitor — instruções para o Claude Code
 
 Servidor MCP (Python, SDK `mcp` 1.x, `FastMCP`, transporte streamable HTTP) que monitoriza o servidor antigo do Oleg (sites em Docker). Corre lá via `docker compose`.
 
