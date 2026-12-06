@@ -33,18 +33,21 @@ O serviço fica só em `127.0.0.1:8765`. Para o Claude lhe chegar é preciso HTT
 O NPM corre em Docker, por isso chega ao monitor pela rede Docker e não por `127.0.0.1`.
 
 1. Ver o nome da rede do NPM: `docker inspect npm --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}'`
-2. Em `docker-compose.yml`, no serviço `monitor`, acrescentar essa rede e declará-la como externa (troca `NOME_DA_REDE`):
+2. Em `docker-compose.yml` há **duas** alterações, em sítios diferentes (troca `NOME_DA_REDE` pelo nome do passo 1):
+
+   **a)** dentro do serviço `monitor`, mudar a linha `networks` para:
    ```yaml
-   services:
-     monitor:
        networks: [interno, proxy]
+   ```
+   **b)** no fim do ficheiro, na secção `networks` sem indentação, que passa a ser:
+   ```yaml
    networks:
      interno:
      proxy:
        external: true
        name: NOME_DA_REDE
    ```
-   A secção `ports` do `monitor` pode sair.
+   `external` e `name` só podem estar nesta secção de baixo; dentro do serviço dão o erro *"additional properties 'external', 'name' not allowed"*. YAML não aceita tabs: só espaços.
 3. `docker compose up -d`
 4. No NPM: *Hosts → Proxy Hosts → Add Proxy Host*
    - Domain: `monitor.exemplo.pt` (registo DNS `A` a apontar para o servidor)
